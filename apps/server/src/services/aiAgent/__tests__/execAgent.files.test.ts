@@ -134,8 +134,8 @@ vi.mock('@/server/services/composio', () => ({
 vi.mock('@/server/services/file', () => ({
   FileService: vi.fn().mockImplementation(function () {
     return {
-      getFileAccessUrl: vi.fn().mockImplementation(function (file: { url: string }) {
-        return Promise.resolve(`https://s3.example.com/${file.url}`);
+      createCachedPreSignedUrlForPreview: vi.fn().mockImplementation(function (key: string) {
+        return Promise.resolve(`https://s3.example.com/${key}`);
       }),
       getFullFileUrl: vi.fn().mockImplementation(function (key: string) {
         return Promise.resolve(`https://s3.example.com/${key}`);

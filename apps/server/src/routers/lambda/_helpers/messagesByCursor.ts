@@ -99,7 +99,7 @@ export const readMessagesByCursor = async (
         topicId: share.topicId,
       },
       {
-        postProcessUrl: (path, file) => fileService.getFileAccessUrl({ id: file.id, url: path }),
+        postProcessUrl: (path) => fileService.createCachedPreSignedUrlForPreview(path, 300),
       },
     );
 

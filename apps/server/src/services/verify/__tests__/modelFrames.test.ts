@@ -69,7 +69,7 @@ describe('renderGifFrameSheet', () => {
 describe('resolveModelReadableFrameUrl', () => {
   const fileServiceFor = (bytes: Uint8Array) =>
     ({
-      getFileAccessUrl: vi.fn(async () => 'https://files.example/frame'),
+      createCachedPreSignedUrlForPreview: vi.fn(async () => 'https://files.example/frame'),
       getFileByteArray: vi.fn(async () => bytes),
     }) as unknown as FileService;
 
@@ -97,7 +97,7 @@ describe('resolveModelReadableFrameUrl', () => {
     );
 
     expect(isGifFrameSheet('gif', url)).toBe(true);
-    expect(fileService.getFileAccessUrl).not.toHaveBeenCalled();
+    expect(fileService.createCachedPreSignedUrlForPreview).not.toHaveBeenCalled();
   });
 
   it('keeps a PNG screenshot as-is', async () => {

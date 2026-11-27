@@ -76,7 +76,7 @@ export const conversationRouter = router({
       return messageModel.queryForVisitor(
         { includeFileWorks: input.includeFileWorks, topicId: input.topicId },
         {
-          postProcessUrl: (path, file) => fileService.getFileAccessUrl({ id: file.id, url: path }),
+          postProcessUrl: (path) => fileService.createCachedPreSignedUrlForPreview(path, 300),
           redaction: {
             showErrorDetails: share.shareConfig.showErrorDetails,
             showModelInfo: share.shareConfig.showModelInfo,

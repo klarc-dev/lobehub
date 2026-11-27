@@ -210,8 +210,7 @@ export const buildPostProcessUrl = (
   } catch {
     return undefined;
   }
-  return (path: string | null, file: { id?: string | null }) =>
-    fileService!.getFileAccessUrl({ id: file.id, url: path });
+  return (path: string | null) => fileService!.createCachedPreSignedUrlForPreview(path);
 };
 
 /**

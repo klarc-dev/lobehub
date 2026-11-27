@@ -204,9 +204,7 @@ export async function ingestAttachment(
 
   // 5. Resolve access URL for images, videos and audio.
   const resolvedUrl =
-    isImage || isVideo || isAudio
-      ? await fileService.getFileAccessUrl({ id: fileId, url: key })
-      : '';
+    isImage || isVideo || isAudio ? await fileService.createCachedPreSignedUrlForPreview(key) : '';
 
   log(
     'ingestAttachment: uploaded fileId=%s, key=%s, resolvedUrl=%s',

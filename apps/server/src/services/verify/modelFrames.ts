@@ -191,5 +191,5 @@ export const resolveModelReadableFrameUrl = async (
       log('could not inline frame %s, linking it instead: %O', file.id, error);
     }
   }
-  return fileService.getFileAccessUrl({ id: file.id, url: file.url });
+  return fileService.createCachedPreSignedUrlForPreview(file.url);
 };

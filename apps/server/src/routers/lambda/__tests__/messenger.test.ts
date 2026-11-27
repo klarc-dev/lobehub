@@ -220,7 +220,7 @@ vi.mock('@/database/models/file', () => ({
 
 vi.mock('@/server/services/file', () => ({
   FileService: class {
-    getFileAccessUrl = mockGetFileAccessUrl;
+    createCachedPreSignedUrlForPreview = mockGetFileAccessUrl;
   },
 }));
 

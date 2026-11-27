@@ -156,7 +156,7 @@ const { mockUploadBase64 } = vi.hoisted(() => ({ mockUploadBase64: vi.fn() }));
 vi.mock('@/server/services/file', () => ({
   FileService: vi.fn().mockImplementation(function () {
     return {
-      getFileAccessUrl: vi.fn().mockResolvedValue('https://files.example/access'),
+      createCachedPreSignedUrlForPreview: vi.fn().mockResolvedValue('https://files.example/access'),
       uploadBase64: mockUploadBase64,
     };
   }),

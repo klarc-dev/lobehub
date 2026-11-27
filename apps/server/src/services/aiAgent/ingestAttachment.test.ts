@@ -12,7 +12,7 @@ vi.mock('@/business/server/lambda-routers/file', () => ({
 
 const createFileService = () =>
   ({
-    getFileAccessUrl: vi.fn().mockResolvedValue('https://cdn.test/a.pdf'),
+    createCachedPreSignedUrlForPreview: vi.fn().mockResolvedValue('https://cdn.test/a.pdf'),
     uploadFromBuffer: vi.fn().mockResolvedValue({ fileId: 'file-1', key: 'files/key' }),
   }) as any;
 

@@ -246,7 +246,7 @@ export const uploadRouter = router({
 
       log('createFile: share=%s visitor=%s file=%s', input.shareId, ctx.userId, id);
 
-      return { id, url: await fileService.getFileAccessUrl({ id, url: input.pathname }) };
+      return { id, url: await fileService.createCachedPreSignedUrlForPreview(input.pathname, 300) };
     }),
   /**
    * Reserve storage and mint a pre-signed PUT for a visitor attachment — the

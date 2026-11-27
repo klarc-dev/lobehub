@@ -50,7 +50,7 @@ vi.mock('@/database/models/file', () => ({
 vi.mock('@/server/services/file', () => ({
   FileService: vi.fn(function () {
     return {
-      getFileAccessUrl: mocks.url,
+      createCachedPreSignedUrlForPreview: mocks.url,
       getFileByteArray: mocks.bytes,
       getFileContent: mocks.content,
     };
@@ -160,7 +160,7 @@ describe('Goal review evidence', () => {
       { content: 'exit=0', id: 't1', type: 'text' },
     ]);
     mocks.file.mockImplementation(async (id: string) => ({ id, size: 10, url: `key-${id}` }));
-    mocks.url.mockImplementation(async ({ id }: { id: string }) => `https://x/${id}`);
+    mocks.url.mockImplementation(async (key: string) => `https://x/${key.replace(/^key-/, '')}`);
 
     const prediction = await review().predict({ ...params, includeTextEvidence: true });
     const payload = JSON.stringify(mocks.generate.mock.calls[0][0].messages);
@@ -183,7 +183,7 @@ describe('Goal review evidence', () => {
       ids.map((id) => ({ fileId: id, id, type: id.startsWith('g') ? 'gif' : 'screenshot' })),
     );
     mocks.file.mockImplementation(async (id: string) => ({ id, size: 10, url: `key-${id}` }));
-    mocks.url.mockImplementation(async ({ id }: { id: string }) => `https://x/${id}`);
+    mocks.url.mockImplementation(async (key: string) => `https://x/${key.replace(/^key-/, '')}`);
 
     const prediction = await review().predict({
       ...params,
@@ -289,7 +289,7 @@ describe('Goal review evidence', () => {
     mocks.bytes.mockImplementation(async (url: string) =>
       url === 'key-gif' ? new Uint8Array(gif) : new Uint8Array([0x89, 0x50, 0x4e, 0x47]),
     );
-    mocks.url.mockImplementation(async ({ id }: { id: string }) => `https://x/${id}`);
+    mocks.url.mockImplementation(async (key: string) => `https://x/${key.replace(/^key-/, '')}`);
 
     await review().predict({ ...params, maxVisuals: GATE_REVIEW_MAX_VISUALS });
 
@@ -311,7 +311,7 @@ describe('Goal review evidence', () => {
       url: `key-${id}`,
     }));
     mocks.bytes.mockResolvedValue(new Uint8Array([0x89, 0x50, 0x4e, 0x47]));
-    mocks.url.mockImplementation(async ({ id }: { id: string }) => `https://x/${id}`);
+    mocks.url.mockImplementation(async (key: string) => `https://x/${key.replace(/^key-/, '')}`);
 
     await review().predict({ ...params, maxVisuals: GATE_REVIEW_MAX_VISUALS });
     // 15 MiB budget: three 4 MiB frames inline, the fourth and fifth are linked.

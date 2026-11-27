@@ -5,7 +5,7 @@ import { createHistoryMessagesLoader } from '../operationPrep';
 
 vi.mock('@/server/services/file', () => ({
   FileService: class {
-    getFileAccessUrl = vi.fn();
+    createCachedPreSignedUrlForPreview = vi.fn();
   },
 }));
 

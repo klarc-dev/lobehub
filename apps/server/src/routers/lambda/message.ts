@@ -499,8 +499,7 @@ export const messageRouter = router({
           // mutations to anonymous visitors. Share pages render no Work chips.
           { ...queryParams, skipWorks: true, topicId: share.topicId },
           {
-            postProcessUrl: (path, file) =>
-              fileService.getFileAccessUrl({ id: file.id, url: path }),
+            postProcessUrl: (path) => fileService.createCachedPreSignedUrlForPreview(path, 300),
           },
         );
 

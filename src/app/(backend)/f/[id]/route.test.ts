@@ -1,90 +1,110 @@
 // @vitest-environment node
-import type { LobeChatDatabase } from '@lobechat/database';
+import { TRPCError } from '@trpc/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-
-import { FileModel } from '@/database/models/file';
-import type { FileItem } from '@/database/schemas';
-import { getServerDB } from '@/database/server';
-import { FileService } from '@/server/services/file';
 
 import { GET } from './route';
 
-const fileServiceMocks = vi.hoisted(() => {
-  const instance = {
-    createCachedPreSignedUrlForPreview: vi.fn(),
-    createDownloadUrl: vi.fn(),
-    getFullFileUrl: vi.fn(),
-  };
+const mocks = vi.hoisted(() => ({
+  candidate: vi.fn(),
+  checkLibrary: vi.fn(),
+  download: vi.fn(),
+  getMember: vi.fn(),
+  preview: vi.fn(),
+  scoped: vi.fn(),
+  user: '' as string | undefined,
+}));
 
-  return {
-    FileService: vi.fn(function () {
-      return instance;
-    }),
-    instance,
-  };
-});
-
+vi.mock('../../middleware/auth', () => ({
+  checkAuth: (handler: (request: Request, ctx: object) => Promise<Response>) => (req: Request) =>
+    mocks.user
+      ? handler(req, { serverDB: {}, userId: mocks.user })
+      : new Response(null, { status: 401 }),
+}));
 vi.mock('@/database/models/file', () => ({
-  FileModel: {
-    getFileById: vi.fn(),
+  FileModel: class {
+    static getFileById = mocks.candidate;
+    findById = (...args: unknown[]) => mocks.scoped(this.userId, this.workspaceId, ...args);
+    constructor(
+      _: unknown,
+      private userId: string,
+      private workspaceId?: string,
+    ) {}
   },
 }));
-
-vi.mock('@/database/server', () => ({
-  getServerDB: vi.fn(),
+vi.mock('@/database/models/workspaceMember', () => ({
+  WorkspaceMemberModel: class {
+    getMember = mocks.getMember;
+  },
 }));
-
 vi.mock('@/server/services/file', () => ({
-  FileService: fileServiceMocks.FileService,
+  FileService: class {
+    createCachedPreSignedUrlForPreview = mocks.preview;
+    createDownloadUrl = mocks.download;
+  },
+}));
+vi.mock('@/server/services/knowledgeBaseAccess', () => ({
+  assertFileNotInRestrictedKnowledgeBase: mocks.checkLibrary,
 }));
 
-describe('file proxy route', () => {
-  const db = {} as LobeChatDatabase;
+const file = { id: 'file-id', name: 'image.png', url: 'files/image.png', userId: 'owner' };
+const get = (suffix = '') =>
+  GET(new Request(`https://lobehub.com/f/file-id${suffix}`), {
+    params: Promise.resolve({ id: file.id }),
+  });
 
+describe('private file proxy', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
-
-    vi.mocked(getServerDB).mockResolvedValue(db);
-    vi.mocked(FileModel.getFileById).mockResolvedValue({
-      id: 'file-id',
-      name: 'image.png',
-      url: 'files/user-id/image.png',
-      userId: 'owner-user-id',
-    } as FileItem);
-    fileServiceMocks.instance.createCachedPreSignedUrlForPreview.mockResolvedValue(
-      'https://s3.example.com/presigned-preview-url',
-    );
-    fileServiceMocks.instance.createDownloadUrl.mockResolvedValue(
-      'https://s3.example.com/presigned-download-url',
-    );
+    vi.resetAllMocks();
+    mocks.user = 'owner';
+    mocks.candidate.mockResolvedValue(file);
+    mocks.scoped.mockImplementation((user) => (user === 'owner' ? file : undefined));
+    mocks.preview.mockResolvedValue('https://s3.example.com/preview');
+    mocks.download.mockResolvedValue('https://s3.example.com/download');
   });
 
-  it('should redirect to a cached presigned preview URL instead of a public full file URL', async () => {
-    const response = await GET(new Request('https://lobehub.com/f/file-id'), {
-      params: Promise.resolve({ id: 'file-id' }),
-    });
-
-    expect(response.status).toBe(302);
-    expect(response.headers.get('location')).toBe('https://s3.example.com/presigned-preview-url');
-    expect(FileModel.getFileById).toHaveBeenCalledWith(db, 'file-id');
-    expect(FileService).toHaveBeenCalledWith(db, 'owner-user-id');
-    expect(fileServiceMocks.instance.createCachedPreSignedUrlForPreview).toHaveBeenCalledWith(
-      'files/user-id/image.png',
-    );
-    expect(fileServiceMocks.instance.getFullFileUrl).not.toHaveBeenCalled();
+  it('does not look up anonymous requests', async () => {
+    mocks.user = undefined;
+    expect((await get()).status).toBe(401);
+    expect(mocks.candidate).not.toHaveBeenCalled();
   });
 
-  it('should redirect download requests to a content-disposition attachment URL', async () => {
-    const response = await GET(new Request('https://lobehub.com/f/file-id?download=1'), {
-      params: Promise.resolve({ id: 'file-id' }),
-    });
+  it('does not sign when the scoped read denies access', async () => {
+    mocks.user = 'unrelated';
+    expect((await get()).status).toBe(404);
+    expect(mocks.preview).not.toHaveBeenCalled();
+  });
 
+  it('does not read a workspace file for a revoked member, even the original owner', async () => {
+    mocks.candidate.mockResolvedValue({ ...file, workspaceId: 'workspace' });
+    expect((await get()).status).toBe(404);
+    expect(mocks.getMember).toHaveBeenCalledWith('workspace', 'owner');
+    expect(mocks.scoped).not.toHaveBeenCalled();
+  });
+
+  it('signs an authorized workspace preview without caching the redirect', async () => {
+    mocks.candidate.mockResolvedValue({ ...file, workspaceId: 'workspace' });
+    mocks.user = 'member';
+    mocks.getMember.mockResolvedValue({ role: 'member' });
+    mocks.scoped.mockResolvedValue(file);
+    const response = await get();
     expect(response.status).toBe(302);
-    expect(response.headers.get('location')).toBe('https://s3.example.com/presigned-download-url');
-    expect(fileServiceMocks.instance.createDownloadUrl).toHaveBeenCalledWith(
-      'files/user-id/image.png',
-      'image.png',
-    );
-    expect(fileServiceMocks.instance.createCachedPreSignedUrlForPreview).not.toHaveBeenCalled();
+    expect(response.headers.get('location')).toBe('https://s3.example.com/preview');
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(mocks.scoped).toHaveBeenCalledWith('member', 'workspace', file.id);
+    expect(mocks.preview).toHaveBeenCalledWith(file.url, 300);
+  });
+
+  it('signs the owner download with content disposition', async () => {
+    const response = await get('?download=1');
+    expect(response.status).toBe(302);
+    expect(response.headers.get('location')).toBe('https://s3.example.com/download');
+    expect(mocks.download).toHaveBeenCalledWith(file.url, file.name, 300);
+    expect(mocks.preview).not.toHaveBeenCalled();
+  });
+
+  it('does not sign a file in a restricted library', async () => {
+    mocks.checkLibrary.mockRejectedValue(new TRPCError({ code: 'FORBIDDEN' }));
+    expect((await get()).status).toBe(404);
+    expect(mocks.preview).not.toHaveBeenCalled();
   });
 });

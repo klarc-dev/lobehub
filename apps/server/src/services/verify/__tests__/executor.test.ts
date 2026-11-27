@@ -63,7 +63,7 @@ vi.mock('@/server/services/aiGeneration', () => ({
 }));
 vi.mock('@/server/services/file', () => ({
   FileService: vi.fn(function () {
-    return { getFileAccessUrl: mocks.fileAccessUrl };
+    return { createCachedPreSignedUrlForPreview: mocks.fileAccessUrl };
   }),
 }));
 vi.mock('../statusService', () => ({

@@ -28,7 +28,7 @@ vi.mock('@/database/models/file', () => ({
 }));
 vi.mock('@/server/services/file', () => ({
   FileService: class {
-    getFileAccessUrl = mockGetFileAccessUrl;
+    createCachedPreSignedUrlForPreview = mockGetFileAccessUrl;
   },
 }));
 vi.mock('@/server/services/messenger/push', () => ({
@@ -56,7 +56,9 @@ describe('messenger push fan-outs', () => {
       url: `s3://bucket/${id}.png`,
     }));
     mockFindFileById.mockImplementation(tracker.fn);
-    mockGetFileAccessUrl.mockImplementation(async ({ id }: { id: string }) => `https://f/${id}`);
+    mockGetFileAccessUrl.mockImplementation(
+      async (key: string) => `https://f/${key.split('/').at(-1)}`,
+    );
     mockSendMessengerPush.mockResolvedValue({ status: 'sent' });
 
     await (
@@ -71,7 +73,7 @@ describe('messenger push fan-outs', () => {
 
     const [{ attachments }] = mockSendMessengerPush.mock.calls[0];
     expect(attachments.map((a: { fetchUrl: string }) => a.fetchUrl)).toEqual(
-      Array.from({ length: attachmentCount }, (_, i) => `https://f/file-${i}`),
+      Array.from({ length: attachmentCount }, (_, i) => `https://f/file-${i}.png`),
     );
     expect(tracker.state.peak).toBeGreaterThan(1);
     expect(tracker.state.peak).toBeLessThanOrEqual(FANOUT_CAP);
