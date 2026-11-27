@@ -1,8 +1,32 @@
+/** Only the application's own exact file route can use its authenticated download flow. */
+export const getSameOriginFileProxy = (source: string, base: string): URL | undefined => {
+  try {
+    const url = new URL(source, base);
+    if (url.origin === new URL(base).origin && /^\/f\/[^/]+$/.test(url.pathname)) return url;
+  } catch {
+    // Invalid URLs are handled by the normal caller path.
+  }
+};
+
 export const downloadFile = async (
   url: string,
   fileName: string,
   fallbackToOpen: boolean = true,
 ) => {
+  const proxy = getSameOriginFileProxy(url, window.location.href);
+  if (proxy) {
+    // A navigation sends the app's session cookie and does not need CORS on the redirect.
+    proxy.searchParams.set('download', '1');
+    const link = document.createElement('a');
+    link.href = proxy.href;
+    link.download = fileName;
+    link.style.display = 'none';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    return;
+  }
+
   try {
     // Use better CORS handling similar to download-image.ts
     const response = await fetch(url, {

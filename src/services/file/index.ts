@@ -1,4 +1,5 @@
 import { CUSTOM_DOCUMENT_FILE_TYPE, DERIVED_DOCUMENT_SOURCE_TYPE } from '@lobechat/const';
+import { getSameOriginFileProxy } from '@lobechat/utils/client';
 
 import { lambdaClient } from '@/libs/trpc/client';
 import {
@@ -59,6 +60,20 @@ export class FileService {
   getReadableUrl = async (id: string): Promise<string> => {
     const { url } = await lambdaClient.file.getReadableUrl.query({ id });
     return url;
+  };
+
+  /** Resolve authenticated proxy links before fetching bytes across origins. */
+  resolveReadableFileUrl = async (url: string): Promise<string> => {
+    const proxy = getSameOriginFileProxy(url, window.location.href);
+    return proxy ? this.getReadableUrl(decodeURIComponent(proxy.pathname.slice(3))) : url;
+  };
+
+  fetchReadableFile = async (url: string, signal?: AbortSignal): Promise<Response> => {
+    const proxy = getSameOriginFileProxy(url, window.location.href);
+    if (!proxy) return fetch(url, { signal });
+
+    const storageUrl = await this.getReadableUrl(decodeURIComponent(proxy.pathname.slice(3)));
+    return fetch(storageUrl, { cache: 'no-store', credentials: 'omit', signal });
   };
 
   removeFile = async (id: string): Promise<void> => {

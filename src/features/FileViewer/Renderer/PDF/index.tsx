@@ -4,9 +4,10 @@ import 'react-pdf/dist/Page/AnnotationLayer.css';
 import 'react-pdf/dist/Page/TextLayer.css';
 
 import { Flexbox, Spin } from '@lobehub/ui';
-import { Fragment, memo, useCallback, useState } from 'react';
+import { Fragment, memo, useCallback, useEffect, useState } from 'react';
 
 import { Document, Page, pdfjs } from '@/libs/pdfjs';
+import { fileService } from '@/services/file';
 
 import HighlightLayer from './HighlightLayer';
 import { styles } from './style';
@@ -36,6 +37,23 @@ const PDFViewer = memo<PDFViewerProps>(({ url, fileId, showChunkHighlights = tru
   const [containerRef, setContainerRef] = useState<HTMLElement | null>(null);
   const [containerWidth, setContainerWidth] = useState<number>();
   const [isLoaded, setIsLoaded] = useState(false);
+  const [resolved, setResolved] = useState<{ source: string; url: string }>();
+
+  useEffect(() => {
+    if (!url) return;
+    let active = true;
+    void fileService.resolveReadableFileUrl(url).then(
+      (readable) => {
+        if (active) setResolved({ source: url, url: readable });
+      },
+      () => {
+        if (active) setResolved({ source: url, url });
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [url]);
 
   const onResize = useCallback<ResizeObserverCallback>((entries) => {
     const [entry] = entries;
@@ -65,7 +83,7 @@ const PDFViewer = memo<PDFViewerProps>(({ url, fileId, showChunkHighlights = tru
       >
         <Document
           className={styles.document}
-          file={url}
+          file={resolved?.source === url ? resolved.url : null}
           loading={<Spin size="large" />}
           options={options}
           onLoadSuccess={onDocumentLoadSuccess}

@@ -1,4 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { downloadFile } from '@lobechat/utils/client';
 
 import { isPdfFile } from '@/features/FileViewer/fileType';
 
@@ -19,6 +21,46 @@ vi.mock('@/libs/trpc/client', () => ({
     },
   },
 }));
+
+describe('browser file reads', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('resolves an authenticated file through the API before fetching storage bytes', async () => {
+    const service = new FileService();
+    const storage = 'https://storage.example/signed';
+    const resolve = vi.spyOn(service, 'getReadableUrl').mockResolvedValue(storage);
+    const fetch = vi.fn().mockResolvedValue(new Response('preview'));
+    vi.stubGlobal('fetch', fetch);
+
+    const signal = new AbortController().signal;
+    const response = await service.fetchReadableFile('/f/file_private', signal);
+    expect(await response.text()).toBe('preview');
+    expect(resolve).toHaveBeenCalledWith('file_private');
+    expect(fetch).toHaveBeenCalledWith(storage, { cache: 'no-store', credentials: 'omit', signal });
+  });
+
+  it('does not resolve a different origin through the file API', async () => {
+    const service = new FileService();
+    const resolve = vi.spyOn(service, 'getReadableUrl');
+    const external = 'https://external.example/f/file_private';
+    await expect(service.resolveReadableFileUrl(external)).resolves.toBe(external);
+    expect(resolve).not.toHaveBeenCalled();
+  });
+
+  it('downloads through browser navigation for the same-origin proxy', async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function () {
+      expect((this as HTMLAnchorElement).href).toContain('/f/file_private?download=1');
+    });
+    await downloadFile('/f/file_private', 'private.txt');
+    expect(click).toHaveBeenCalledOnce();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});
 
 describe('FileService.getKnowledgeItem', () => {
   const service = new FileService();
