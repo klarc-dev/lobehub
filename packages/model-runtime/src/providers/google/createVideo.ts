@@ -2,7 +2,7 @@ import type { GenerateVideosConfig, GoogleGenAI, Image } from '@google/genai';
 import { GenerateVideosOperation } from '@google/genai';
 import type { ModelTokensUsage } from '@lobechat/types';
 import debug from 'debug';
-import { GEMINI_OMNI_VIDEO_MODEL_ID } from 'model-bank/standardParameters';
+import { supportsConversationalVideoEdit } from 'model-bank/standardParameters';
 
 import type {
   CreateVideoPayload,
@@ -50,7 +50,7 @@ interface OmniUsage {
   total_tokens?: number;
 }
 
-export const isGeminiOmniVideoModel = (model: string) => model === GEMINI_OMNI_VIDEO_MODEL_ID;
+export const isGeminiOmniVideoModel = supportsConversationalVideoEdit;
 
 /**
  * Convert image URL to Google Image format

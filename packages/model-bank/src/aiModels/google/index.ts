@@ -5,6 +5,7 @@ import {
   nanoBananaProParameters,
 } from '../../const/imageParameters';
 import type { ModelParamsSchema } from '../../standard-parameters';
+import { GEMINI_OMNI_VIDEO_MODEL_ID } from '../../standard-parameters/video';
 import type { AIChatModelCard, AIImageModelCard, AIVideoModelCard } from '../../types';
 import { gemini25ChatModels } from './gemini25';
 
@@ -892,10 +893,32 @@ const googleImageModels: AIImageModelCard[] = [
 
 const googleVideoModels: AIVideoModelCard[] = [
   {
-    description:
-      'Our latest video generation model, available to developers on the paid tier of the Gemini API.',
-    displayName: 'Veo 3.1 Generate Preview',
+    description: 'Google’s video generation and editing model with native audio.',
+    displayName: 'Gemini Omni 1.2 Flash',
     enabled: true,
+    id: GEMINI_OMNI_VIDEO_MODEL_ID,
+    parameters: {
+      aspectRatio: { default: '16:9', enum: ['16:9', '9:16'] },
+      endImageUrl: { default: null },
+      imageUrls: { default: [], maxCount: 3 },
+      prompt: { default: '' },
+      resolution: { default: '720p', enum: ['360p', '720p', '1080p', '4k'] },
+    },
+    pricing: {
+      units: [
+        { name: 'textInput', rate: 1.5, strategy: 'fixed', unit: 'millionTokens' },
+        { name: 'imageInput', rate: 1.5, strategy: 'fixed', unit: 'millionTokens' },
+        { name: 'videoInput', rate: 1.5, strategy: 'fixed', unit: 'millionTokens' },
+        { name: 'textOutput', rate: 9, strategy: 'fixed', unit: 'millionTokens' },
+        { name: 'videoGeneration', rate: 12, strategy: 'fixed', unit: 'millionTokens' },
+      ],
+    },
+    type: 'video',
+  },
+  {
+    description: 'Retired Gemini API preview. Use Gemini Omni 1.2 Flash for new videos.',
+    displayName: 'Veo 3.1 Generate Preview',
+    enabled: false,
     id: 'veo-3.1-generate-preview',
     parameters: {
       aspectRatio: {
@@ -924,10 +947,9 @@ const googleVideoModels: AIVideoModelCard[] = [
     type: 'video',
   },
   {
-    description:
-      'Our latest video generation model, available to developers on the paid tier of the Gemini API.',
+    description: 'Retired Gemini API preview. Use Gemini Omni 1.2 Flash for new videos.',
     displayName: 'Veo 3.1 Fast Generate Preview',
-    enabled: true,
+    enabled: false,
     id: 'veo-3.1-fast-generate-preview',
     parameters: {
       aspectRatio: {

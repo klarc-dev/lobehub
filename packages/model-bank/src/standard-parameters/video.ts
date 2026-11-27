@@ -28,13 +28,16 @@ export const VIDEO_GENERATION_TASKS = [
   'edit',
 ] as const;
 
-export const GEMINI_OMNI_VIDEO_MODEL_ID = 'gemini-omni-1.1-flash';
+export const GEMINI_OMNI_VIDEO_MODEL_ID = 'gemini-omni-1.2-flash';
 
 /**
  * Video models that can edit a finished generation by continuing its provider interaction.
  * Every stored video carries an interaction id, so model support is the capability signal.
  */
-export const CONVERSATIONAL_VIDEO_EDIT_MODELS: readonly string[] = [GEMINI_OMNI_VIDEO_MODEL_ID];
+export const CONVERSATIONAL_VIDEO_EDIT_MODELS: readonly string[] = [
+  GEMINI_OMNI_VIDEO_MODEL_ID,
+  'gemini-omni-1.1-flash',
+];
 
 export const supportsConversationalVideoEdit = (modelId: string) =>
   CONVERSATIONAL_VIDEO_EDIT_MODELS.includes(modelId);

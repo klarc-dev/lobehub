@@ -56,38 +56,41 @@ describe('createGoogleVideo', () => {
   });
 
   describe('successful creation', () => {
-    it('should create a background Gemini Omni interaction with a dynamic webhook', async () => {
-      mockClient.interactions.create.mockResolvedValueOnce({ id: 'interactions/omni-123' });
+    it.each(['gemini-omni-1.2-flash', 'gemini-omni-1.1-flash'])(
+      'should create a background %s interaction with a dynamic webhook',
+      async (model) => {
+        mockClient.interactions.create.mockResolvedValueOnce({ id: 'interactions/omni-123' });
 
-      const payload: CreateVideoPayload = {
-        callbackUrl: 'https://app.example.com/api/webhooks/video/google?token=secret',
-        model: 'gemini-omni-1.1-flash',
-        params: {
-          aspectRatio: '9:16',
-          prompt: 'A cat playing guitar',
-        },
-      };
+        const payload: CreateVideoPayload = {
+          callbackUrl: 'https://app.example.com/api/webhooks/video/google?token=secret',
+          model,
+          params: {
+            aspectRatio: '9:16',
+            prompt: 'A cat playing guitar',
+          },
+        };
 
-      const result = await createGoogleVideo(mockClient as any, 'google', payload);
+        const result = await createGoogleVideo(mockClient as any, 'google', payload);
 
-      expect(mockClient.interactions.create).toHaveBeenCalledWith({
-        api_version: 'v1beta',
-        background: true,
-        generation_config: { video_config: { task: 'text_to_video' } },
-        input: 'A cat playing guitar',
-        model: 'gemini-omni-1.1-flash',
-        response_format: {
-          aspect_ratio: '9:16',
-          delivery: 'uri',
-          type: 'video',
-        },
-        store: true,
-        webhook_config: {
-          uris: ['https://app.example.com/api/webhooks/video/google?token=secret'],
-        },
-      });
-      expect(result).toEqual({ inferenceId: 'interactions/omni-123' });
-    });
+        expect(mockClient.interactions.create).toHaveBeenCalledWith({
+          api_version: 'v1beta',
+          background: true,
+          generation_config: { video_config: { task: 'text_to_video' } },
+          input: 'A cat playing guitar',
+          model,
+          response_format: {
+            aspect_ratio: '9:16',
+            delivery: 'uri',
+            type: 'video',
+          },
+          store: true,
+          webhook_config: {
+            uris: ['https://app.example.com/api/webhooks/video/google?token=secret'],
+          },
+        });
+        expect(result).toEqual({ inferenceId: 'interactions/omni-123' });
+      },
+    );
 
     it('should continue a Gemini Omni interaction with only the new edit instruction', async () => {
       mockClient.interactions.create.mockResolvedValueOnce({ id: 'interactions/edit-456' });
