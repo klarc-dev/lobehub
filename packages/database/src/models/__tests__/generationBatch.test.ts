@@ -17,7 +17,7 @@ const mockGetFullFileUrl = vi.fn();
 vi.mock('@/server/services/file', () => ({
   FileService: vi.fn(function () {
     return {
-      getFullFileUrl: mockGetFullFileUrl,
+      getGenerationHistoryReferenceUrl: mockGetFullFileUrl,
     };
   }),
 }));

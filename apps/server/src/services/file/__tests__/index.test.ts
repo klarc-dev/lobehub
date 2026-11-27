@@ -65,6 +65,7 @@ describe('FileService', () => {
       delete: vi.fn(),
       deleteUnreferenced: vi.fn(),
       findById: vi.fn(),
+      findByStorageKey: vi.fn(),
       updateGlobalFile: vi.fn(),
     };
     mockTempManager = {
@@ -87,6 +88,25 @@ describe('FileService', () => {
   afterEach(() => {
     vi.clearAllMocks();
     consoleErrorSpy?.mockRestore();
+  });
+
+  it('uses the authenticated file route for a readable generation reference', async () => {
+    mockFileModel.findByStorageKey.mockResolvedValue([{ id: 'file_owner' }]);
+    await expect(service.getGenerationHistoryReferenceUrl('files/reference.png')).resolves.toBe(
+      'https://lobehub.com/f/file_owner',
+    );
+    expect(mockFileModel.findByStorageKey).toHaveBeenCalledWith('files/reference.png');
+  });
+
+  it('does not mint a URL for a generation reference outside the caller scope', async () => {
+    mockFileModel.findByStorageKey.mockResolvedValue([]);
+    await expect(service.getGenerationHistoryReferenceUrl('files/reference.png')).resolves.toBe('');
+  });
+
+  it('does not re-sign an external reference', async () => {
+    const url = 'https://example.org/reference.png';
+    await expect(service.getGenerationHistoryReferenceUrl(url)).resolves.toBe(url);
+    expect(mockFileModel.findByStorageKey).not.toHaveBeenCalled();
   });
 
   it('scopes FileModel to workspace when workspaceId is provided', () => {

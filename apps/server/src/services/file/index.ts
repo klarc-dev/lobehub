@@ -9,13 +9,15 @@ import { serverDBEnv } from '@/config/db';
 import { FileModel } from '@/database/models/file';
 import { type FileItem } from '@/database/schemas';
 import { appEnv } from '@/envs/app';
+import { assertFileNotInRestrictedKnowledgeBase } from '@/server/services/knowledgeBaseAccess';
 import { TempFileManager } from '@/server/utils/tempFileManager';
 import { isDev } from '@/utils/env';
 
 import { createFileServiceModule } from './impls';
 import type { FileServiceImpl, PreSignedUpload } from './impls/type';
 
-export const getFileProxyUrl = (fileId: string): string => `${appEnv.APP_URL}/f/${fileId}`;
+export const getFileProxyUrl = (fileId: string): string =>
+  `${appEnv.APP_URL.replace(/\/$/, '')}/f/${fileId}`;
 
 export interface FileAccessUrlItem {
   fileId?: string | null;
@@ -35,11 +37,15 @@ export class FileService {
 
   private impl: FileServiceImpl;
 
-  constructor(db: LobeChatDatabase, userId: string, workspaceId?: string) {
+  constructor(
+    db: LobeChatDatabase,
+    userId: string,
+    private readonly workspaceId?: string,
+  ) {
     this.db = db;
     this.userId = userId;
     this.fileModel = new FileModel(db, userId, workspaceId);
-    this.impl = createFileServiceModule(db);
+    this.impl = createFileServiceModule(db, userId, workspaceId);
   }
 
   /**
@@ -185,6 +191,24 @@ export class FileService {
    */
   public async getKeyFromFullUrl(url: string): Promise<string | null> {
     return this.impl.getKeyFromFullUrl(url);
+  }
+
+  public async getGenerationHistoryReferenceUrl(key: string): Promise<string> {
+    if (/^(https?:\/\/|data:image\/)/i.test(key)) return key;
+
+    const refs = await this.fileModel.findByStorageKey(key);
+    for (const { id } of refs) {
+      try {
+        await assertFileNotInRestrictedKnowledgeBase(
+          { serverDB: this.db, userId: this.userId, workspaceId: this.workspaceId },
+          id,
+        );
+        return getFileProxyUrl(id);
+      } catch (error) {
+        if (!(error instanceof TRPCError) || error.code !== 'FORBIDDEN') throw error;
+      }
+    }
+    return '';
   }
 
   /**

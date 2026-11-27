@@ -7,7 +7,9 @@ import { fileEnv } from '@/envs/file';
 import { getRedisConfig } from '@/envs/redis';
 import { initializeRedis, isRedisEnabled } from '@/server/modules/Redis';
 import { FileS3 } from '@/server/modules/S3';
+import { assertFileNotInRestrictedKnowledgeBase } from '@/server/services/knowledgeBaseAccess';
 
+import { isLocalGenerationReference } from '../generationReference';
 import type { FileServiceImpl, PreSignedUpload } from './type';
 
 const log = debug('lobe-file:s3');
@@ -39,7 +41,11 @@ export class S3StaticFileImpl implements FileServiceImpl {
   private readonly s3: FileS3;
   private readonly db: LobeChatDatabase;
 
-  constructor(db: LobeChatDatabase) {
+  constructor(
+    db: LobeChatDatabase,
+    private readonly userId: string,
+    private readonly workspaceId?: string,
+  ) {
     this.db = db;
     this.s3 = new FileS3();
   }
@@ -195,9 +201,15 @@ export class S3StaticFileImpl implements FileServiceImpl {
 
       // Case 1: File proxy URL pattern /f/{fileId} - query database for S3 key
       if (pathname.startsWith('/f/')) {
+        if (!isLocalGenerationReference(url)) return null;
         const fileId = pathname.slice(3); // Remove '/f/' prefix
-        const file = await FileModel.getFileById(this.db, fileId);
-        return file?.url ?? null;
+        const file = await new FileModel(this.db, this.userId, this.workspaceId).findById(fileId);
+        if (!file) return null;
+        await assertFileNotInRestrictedKnowledgeBase(
+          { serverDB: this.db, userId: this.userId, workspaceId: this.workspaceId },
+          fileId,
+        );
+        return file.url;
       }
 
       // Case 2: Legacy S3 URL - extract key from pathname

@@ -40,6 +40,11 @@ vi.mock('debug', () => ({
   default: () => () => {},
 }));
 
+vi.mock('@/envs/app', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@/envs/app')>();
+  return { ...original, appEnv: { ...original.appEnv, APP_URL: 'http://localhost:3000' } };
+});
+
 // Mock database adaptor
 vi.mock('@/database/core/db-adaptor', () => ({
   getServerDB: vi.fn(async () => mockServerDB),
@@ -50,7 +55,7 @@ vi.mock('@/server/services/file', () => ({
   FileService: vi.fn(function () {
     return {
       getKeyFromFullUrl: mockGetKeyFromFullUrl,
-      getFullFileUrl: mockGetFullFileUrl,
+      createCachedPreSignedUrlForPreview: mockGetFullFileUrl,
     };
   }),
 }));
@@ -709,16 +714,8 @@ describe('imageRouter', () => {
       expect(result.success).toBe(true);
     });
 
-    describe('development environment URL conversion', () => {
-      beforeEach(() => {
-        vi.stubEnv('NODE_ENV', 'development');
-      });
-
-      afterEach(() => {
-        vi.unstubAllEnvs();
-      });
-
-      it('should convert single imageUrl to S3 URL in development mode', async () => {
+    describe('private reference images', () => {
+      it('passes a signed reference URL to the async provider call', async () => {
         mockGetKeyFromFullUrl.mockResolvedValue('files/image-key.jpg');
         mockGetFullFileUrl.mockResolvedValue('https://s3.amazonaws.com/bucket/files/image-key.jpg');
 
@@ -735,12 +732,19 @@ describe('imageRouter', () => {
 
         expect(result.success).toBe(true);
         expect(mockGetFullFileUrl).toHaveBeenCalledWith('files/image-key.jpg');
+        expect(mockAsyncCallerCreateImage).toHaveBeenCalledWith(
+          expect.objectContaining({
+            params: expect.objectContaining({
+              imageUrl: 'https://s3.amazonaws.com/bucket/files/image-key.jpg',
+            }),
+          }),
+        );
       });
 
-      it('should convert multiple imageUrls to S3 URLs in development mode', async () => {
-        mockGetKeyFromFullUrl
-          .mockResolvedValueOnce('files/image1.jpg')
-          .mockResolvedValueOnce('files/image2.jpg');
+      it('signs multiple readable references', async () => {
+        mockGetKeyFromFullUrl.mockImplementation(async (url: string) =>
+          url.endsWith('/id1') ? 'files/image1.jpg' : 'files/image2.jpg',
+        );
         mockGetFullFileUrl
           .mockResolvedValueOnce('https://s3.amazonaws.com/bucket/files/image1.jpg')
           .mockResolvedValueOnce('https://s3.amazonaws.com/bucket/files/image2.jpg');
@@ -762,9 +766,8 @@ describe('imageRouter', () => {
         expect(mockGetFullFileUrl).toHaveBeenCalledWith('files/image2.jpg');
       });
 
-      it('should not convert URLs when getFullFileUrl returns null', async () => {
-        mockGetKeyFromFullUrl.mockResolvedValue('files/image-key.jpg');
-        mockGetFullFileUrl.mockResolvedValue(null);
+      it('rejects an unreadable reference without starting the provider', async () => {
+        mockGetKeyFromFullUrl.mockResolvedValue(null);
 
         const ctx = createMockCtx();
         const input = createDefaultInput({
@@ -775,10 +778,9 @@ describe('imageRouter', () => {
         });
 
         const caller = imageRouter.createCaller(ctx);
-        const result = await caller.createImage(input);
-
-        expect(result.success).toBe(true);
-        expect(mockGetFullFileUrl).toHaveBeenCalled();
+        await expect(caller.createImage(input)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+        expect(mockGetFullFileUrl).not.toHaveBeenCalled();
+        expect(mockAsyncCallerCreateImage).not.toHaveBeenCalled();
       });
     });
   });

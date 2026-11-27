@@ -191,6 +191,7 @@ function setupMocks() {
   });
   vi.mocked(FileService).mockImplementation(function () {
     return {
+      createCachedPreSignedUrlForPreview: mockGetFullFileUrl,
       getFullFileUrl: mockGetFullFileUrl,
       getKeyFromFullUrl: mockGetKeyFromFullUrl,
     } as any;
@@ -331,6 +332,44 @@ describe('videoRouter', () => {
           }),
         }),
       );
+    });
+
+    it('signs readable private frames and array references before dispatch', async () => {
+      const { mockGetFullFileUrl, mockGetKeyFromFullUrl } = setupMocks();
+      mockGetKeyFromFullUrl.mockImplementation(async (url: string) => url.split('/').at(-1));
+      mockGetFullFileUrl.mockImplementation(
+        async (key: string) => `https://storage.example/${key}`,
+      );
+      mockCreateVideo.mockResolvedValue({ completionMode: 'webhook', inferenceId: 'inf-private' });
+      const caller = videoRouter.createCaller(mockCtx);
+      await caller.createVideo({
+        ...defaultInput,
+        params: {
+          ...defaultInput.params,
+          endImageUrl: `${mockAppEnv.APP_URL}/f/end`,
+          imageUrl: `${mockAppEnv.APP_URL}/f/start`,
+          imageUrls: [`${mockAppEnv.APP_URL}/f/ref`],
+        },
+      });
+      expect(mockCreateVideo.mock.calls[0][0].params).toMatchObject({
+        endImageUrl: 'https://storage.example/end',
+        imageUrl: 'https://storage.example/start',
+        imageUrls: ['https://storage.example/ref'],
+      });
+    });
+
+    it('rejects an unauthorized frame before charging or calling the provider', async () => {
+      const { mockGetFullFileUrl } = setupMocks();
+      const caller = videoRouter.createCaller(mockCtx);
+      await expect(
+        caller.createVideo({
+          ...defaultInput,
+          params: { ...defaultInput.params, imageUrl: `${mockAppEnv.APP_URL}/f/other` },
+        }),
+      ).rejects.toMatchObject({ code: 'NOT_FOUND' });
+      expect(mockGetFullFileUrl).not.toHaveBeenCalled();
+      expect(mockTransaction).not.toHaveBeenCalled();
+      expect(mockCreateVideo).not.toHaveBeenCalled();
     });
 
     it('should preserve reference image URLs that are not storage files', async () => {

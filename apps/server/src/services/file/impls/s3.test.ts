@@ -1,8 +1,9 @@
+import { PgDialect } from 'drizzle-orm/pg-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { FileModel } from '@/database/models/file';
-
 import { S3StaticFileImpl } from './s3';
+
+vi.mock('@/envs/app', () => ({ appEnv: { APP_URL: 'http://localhost:3010' } }));
 
 const redisMocks = vi.hoisted(() => ({
   getRedisConfig: vi.fn(function () {
@@ -89,7 +90,7 @@ describe('S3StaticFileImpl', () => {
     redisMocks.initializeRedis.mockResolvedValue(redisMocks.redis as any);
     redisMocks.redis.get.mockResolvedValue(null);
     redisMocks.redis.set.mockResolvedValue('OK');
-    fileService = new S3StaticFileImpl(mockDb);
+    fileService = new S3StaticFileImpl(mockDb, 'test-user');
   });
 
   describe('createDownloadUrl', () => {
@@ -353,35 +354,44 @@ describe('S3StaticFileImpl', () => {
       const proxyUrl = 'http://localhost:3010/f/abc123';
       const expectedKey = 'ppp/491067/image.jpg';
 
-      vi.spyOn(FileModel, 'getFileById').mockResolvedValue({ url: expectedKey } as any);
+      const lookup = vi.fn().mockResolvedValue({ url: expectedKey });
+      mockDb.query = { files: { findFirst: lookup } };
 
       const result = await fileService.getKeyFromFullUrl(proxyUrl);
 
-      expect(FileModel.getFileById).toHaveBeenCalledWith(mockDb, 'abc123');
+      expect(lookup).toHaveBeenCalledOnce();
+      const query = new PgDialect().sqlToQuery(lookup.mock.calls[0][0].where);
+      expect(query.params).toContain('test-user');
+      expect(query.params).toContain('abc123');
       expect(result).toBe(expectedKey);
     });
 
     it('should return null when file is not found in database', async () => {
       const proxyUrl = 'http://localhost:3010/f/nonexistent';
 
-      vi.spyOn(FileModel, 'getFileById').mockResolvedValue(undefined);
+      const lookup = vi.fn().mockResolvedValue(undefined);
+      mockDb.query = { files: { findFirst: lookup } };
 
       const result = await fileService.getKeyFromFullUrl(proxyUrl);
 
-      expect(FileModel.getFileById).toHaveBeenCalledWith(mockDb, 'nonexistent');
+      expect(lookup).toHaveBeenCalledOnce();
+      const query = new PgDialect().sqlToQuery(lookup.mock.calls[0][0].where);
+      expect(query.params).toContain('test-user');
+      expect(query.params).toContain('nonexistent');
       expect(result).toBeNull();
     });
 
-    it('should handle URL with different domain', async () => {
+    it('rejects a proxy-shaped URL from another origin without querying', async () => {
       const proxyUrl = 'https://example.com/f/file456';
       const expectedKey = 'uploads/file.png';
 
-      vi.spyOn(FileModel, 'getFileById').mockResolvedValue({ url: expectedKey } as any);
+      const lookup = vi.fn().mockResolvedValue({ url: expectedKey });
+      mockDb.query = { files: { findFirst: lookup } };
 
       const result = await fileService.getKeyFromFullUrl(proxyUrl);
 
-      expect(FileModel.getFileById).toHaveBeenCalledWith(mockDb, 'file456');
-      expect(result).toBe(expectedKey);
+      expect(lookup).not.toHaveBeenCalled();
+      expect(result).toBeNull();
     });
 
     it('should extract key from legacy S3 URL (non /f/ path)', async () => {

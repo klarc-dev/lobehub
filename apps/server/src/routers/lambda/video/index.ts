@@ -44,6 +44,7 @@ import { authedProcedure, router } from '@/libs/trpc/lambda';
 import { serverDatabase } from '@/libs/trpc/lambda/middleware';
 import { initModelRuntimeFromDB } from '@/server/modules/ModelRuntime';
 import { FileService } from '@/server/services/file';
+import { resolveGenerationReference } from '@/server/services/file/generationReference';
 import { getVideoAvgLatencies, getVideoLatencyKey } from '@/server/services/generation/latency';
 import { processBackgroundVideoPolling } from '@/server/services/generation/videoBackgroundPolling';
 import { fillVideoPricingDefaults } from '@/server/services/generation/videoPricingDefaults';
@@ -64,9 +65,7 @@ const getVideoGenerationRoute = (value: unknown): VideoGenerationRoute | undefin
   };
 };
 
-type ChargeErrorBatch = NonNullable<
-  Awaited<ReturnType<typeof chargeBeforeGenerate>>['errorBatch']
->;
+type ChargeErrorBatch = NonNullable<Awaited<ReturnType<typeof chargeBeforeGenerate>>['errorBatch']>;
 
 /**
  * An error batch (insufficient budget, frozen workspace, …) links each generation to
@@ -227,47 +226,27 @@ export const videoRouter = router({
         }
       }
 
-      // In development, convert localhost proxy URLs to S3 URLs for API access
-      let generationParams = params;
-      if (process.env.NODE_ENV === 'development') {
-        const updates: Record<string, unknown> = {};
-
-        if (typeof params.imageUrl === 'string' && params.imageUrl) {
-          const s3Url = await fileService.getFullFileUrl(configForDatabase.imageUrl as string);
-          if (s3Url) {
-            log('Dev: converted imageUrl proxy URL to S3 URL: %s -> %s', params.imageUrl, s3Url);
-            updates.imageUrl = s3Url;
-          }
-        }
-
-        if (typeof params.endImageUrl === 'string' && params.endImageUrl) {
-          const s3Url = await fileService.getFullFileUrl(configForDatabase.endImageUrl as string);
-          if (s3Url) {
-            log(
-              'Dev: converted endImageUrl proxy URL to S3 URL: %s -> %s',
-              params.endImageUrl,
-              s3Url,
-            );
-            updates.endImageUrl = s3Url;
-          }
-        }
-
-        if (referenceImageUrls.length > 0) {
-          const s3Urls = await Promise.all(
-            ((configForDatabase.imageUrls as string[] | undefined) ?? []).map(
-              async (value, index) =>
-                value === referenceImageUrls[index]
-                  ? value
-                  : (await fileService.getFullFileUrl(value)) || referenceImageUrls[index],
-            ),
-          );
-          updates.imageUrls = s3Urls;
-        }
-
-        if (Object.keys(updates).length > 0) {
-          generationParams = { ...params, ...updates };
-        }
-      }
+      const [firstFrame, lastFrame, references] = await Promise.all([
+        typeof params.imageUrl === 'string'
+          ? resolveGenerationReference(fileService, params.imageUrl)
+          : undefined,
+        typeof params.endImageUrl === 'string'
+          ? resolveGenerationReference(fileService, params.endImageUrl)
+          : undefined,
+        referenceImageUrls.length
+          ? Promise.all(
+              referenceImageUrls.map((url) => resolveGenerationReference(fileService, url)),
+            )
+          : undefined,
+      ]);
+      let generationParams = {
+        ...params,
+        ...(firstFrame && firstFrame !== params.imageUrl ? { imageUrl: firstFrame } : {}),
+        ...(lastFrame && lastFrame !== params.endImageUrl ? { endImageUrl: lastFrame } : {}),
+        ...(references?.some((url, index) => url !== referenceImageUrls[index])
+          ? { imageUrls: references }
+          : {}),
+      };
 
       // Step 0: Pre-charge (atomic budget deduction to prevent concurrent abuse)
       const generationTopic = await generationTopicModel.findById(generationTopicId);

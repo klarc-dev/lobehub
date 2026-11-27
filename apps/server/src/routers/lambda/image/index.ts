@@ -21,6 +21,7 @@ import { router } from '@/libs/trpc/lambda';
 import { serverDatabase } from '@/libs/trpc/lambda/middleware';
 import { createAsyncCaller } from '@/server/routers/async/caller';
 import { FileService } from '@/server/services/file';
+import { resolveGenerationReference } from '@/server/services/file/generationReference';
 import {
   AsyncTaskError,
   AsyncTaskErrorType,
@@ -161,33 +162,17 @@ export const imageRouter = router({
         }
       }
 
-      // In development, convert localhost proxy URLs to S3 URLs for async task access
-      let generationParams = params;
-      if (process.env.NODE_ENV === 'development') {
-        const updates: Record<string, unknown> = {};
-
-        // Handle single imageUrl: localhost/f/{id} -> S3 URL
-        if (typeof params.imageUrl === 'string' && params.imageUrl) {
-          const s3Url = await fileService.getFullFileUrl(configForDatabase.imageUrl as string);
-          if (s3Url) {
-            log('Dev: converted proxy URL to S3 URL: %s -> %s', params.imageUrl, s3Url);
-            updates.imageUrl = s3Url;
-          }
-        }
-
-        // Handle multiple imageUrls
-        if (Array.isArray(params.imageUrls) && params.imageUrls.length > 0) {
-          const s3Urls = await Promise.all(
-            (configForDatabase.imageUrls as string[]).map((key) => fileService.getFullFileUrl(key)),
-          );
-          log('Dev: converted proxy URLs to S3 URLs: %O', s3Urls);
-          updates.imageUrls = s3Urls;
-        }
-
-        if (Object.keys(updates).length > 0) {
-          generationParams = { ...params, ...updates };
-        }
-      }
+      // Model providers cannot use the browser session embedded in an authenticated proxy flow.
+      const resolve = (value: string) => resolveGenerationReference(fileService, value);
+      const [imageUrl, imageUrls] = await Promise.all([
+        typeof params.imageUrl === 'string' ? resolve(params.imageUrl) : undefined,
+        params.imageUrls ? Promise.all(params.imageUrls.map(resolve)) : undefined,
+      ]);
+      let generationParams = {
+        ...params,
+        ...(imageUrl !== undefined ? { imageUrl } : {}),
+        ...(imageUrls !== undefined ? { imageUrls } : {}),
+      };
 
       // Defensive check: ensure no full URLs enter the database
       validateNoUrlsInConfig(configForDatabase, 'configForDatabase');

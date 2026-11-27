@@ -45,7 +45,7 @@ export class GenerationBatchModel {
     this.db = db;
     this.userId = userId;
     this.workspaceId = workspaceId;
-    this.fileService = new FileService(db, userId);
+    this.fileService = new FileService(db, userId, workspaceId);
     this.generationModel = new GenerationModel(db, userId, workspaceId);
   }
 
@@ -190,18 +190,24 @@ export class GenerationBatchModel {
 
             // Handle single imageUrl
             if (config.imageUrl) {
-              config.imageUrl = await this.fileService.getFullFileUrl(config.imageUrl);
+              config.imageUrl = await this.fileService.getGenerationHistoryReferenceUrl(
+                config.imageUrl,
+              );
             }
 
             // Handle endImageUrl (video start/end frame)
             if (config.endImageUrl) {
-              config.endImageUrl = await this.fileService.getFullFileUrl(config.endImageUrl);
+              config.endImageUrl = await this.fileService.getGenerationHistoryReferenceUrl(
+                config.endImageUrl,
+              );
             }
 
             // Handle imageUrls array
             if (Array.isArray(config.imageUrls)) {
               config.imageUrls = await Promise.all(
-                config.imageUrls.map((url) => this.fileService.getFullFileUrl(url)),
+                config.imageUrls.map((url) =>
+                  this.fileService.getGenerationHistoryReferenceUrl(url),
+                ),
               );
             }
             return config;
