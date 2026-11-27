@@ -239,7 +239,7 @@ export const videoRouter = router({
             )
           : undefined,
       ]);
-      let generationParams = {
+      let generationParams: typeof params = {
         ...params,
         ...(firstFrame && firstFrame !== params.imageUrl ? { imageUrl: firstFrame } : {}),
         ...(lastFrame && lastFrame !== params.endImageUrl ? { endImageUrl: lastFrame } : {}),
