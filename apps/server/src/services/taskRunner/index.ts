@@ -201,7 +201,14 @@ export class TaskRunnerService {
           userId: this.userId,
           workspaceId: this.workspaceId,
         },
-        extraPrompt,
+        trigger === 'goal'
+          ? [
+              'Use the tools and files already available under the assigned account for this task. If a route is unavailable, try another authorized route. Do not ask for permission mid-task or widen access. If no authorized route works, report the exact blocker once and stop.',
+              extraPrompt,
+            ]
+              .filter(Boolean)
+              .join('\n\n')
+          : extraPrompt,
       );
 
       if (task.status !== 'running') {

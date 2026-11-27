@@ -188,7 +188,7 @@ export const recoverAfterVerification = async (
   const goalId = graph.goal.id;
 
   // Attempts that keep failing the same way will not stop doing so because the
-  // budget allows another: ask a person now, with that as the reason, instead of
+  // budget allows another: report the blocker as the reason, instead of
   // spending the rest of the budget. An unreadable history keeps the retry.
   const stalled = await readVerificationStall(
     ctx.db,
@@ -290,11 +290,15 @@ export const recoverAfterVerification = async (
         ? 'Task attempt budget was exhausted'
         : `Automatic recovery could not start the next attempt${recovery.error ? `: ${recovery.error}` : ''}`;
   if (recovery.outcome === 'spawn-failed') {
-    return ctx.gateOrTakeOver(graph, nodeId, task.id, exhaustedReason, effects, { machine: true });
+    return ctx.gateOrTakeOver(graph, nodeId, task.id, exhaustedReason, effects, {
+      autonomous: true,
+    });
   }
   // A spent goal budget is not the recipe's fault either: the ordinary gate.
   if (recovery.outcome === 'exhausted-cost') {
-    return ctx.gateOrTakeOver(graph, nodeId, task.id, exhaustedReason, effects);
+    return ctx.gateOrTakeOver(graph, nodeId, task.id, exhaustedReason, effects, {
+      autonomous: true,
+    });
   }
   return escalateVerificationFailure(ctx, graph, nodeId, task, exhaustedReason, effects);
 };
@@ -319,7 +323,7 @@ const escalateVerificationFailure = (
     const title = graph.nodes.find((node) => node.id === nodeId)?.title ?? task.identifier;
     return ctx.openPatternBreakGate(graph, `${title}: ${reason}`, effects, { unitId: nodeId });
   }
-  return ctx.gateOrTakeOver(graph, nodeId, task.id, reason, effects);
+  return ctx.gateOrTakeOver(graph, nodeId, task.id, reason, effects, { autonomous: true });
 };
 
 /**

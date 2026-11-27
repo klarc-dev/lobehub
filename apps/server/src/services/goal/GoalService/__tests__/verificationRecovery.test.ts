@@ -77,12 +77,7 @@ describe('GoalService recovery after a failed verification', () => {
     }
   };
 
-  const decisionReasons = async (service: GoalService, goalId: string) =>
-    (await service.graph(goalId)).nodes
-      .filter((node) => node.kind === 'decision')
-      .map((node) => node.description);
-
-  it('asks a person once two attempts fail verification the same way', async () => {
+  it('pauses without prompting or retrying after two identical failures', async () => {
     const { graph, runSpy, service, taskId, taskModel } = await setup('Same failure twice');
     await settleAttempts(taskId, [['latency'], ['latency']]);
     await taskModel.update(taskId, { totalTopics: 2 });
@@ -91,11 +86,17 @@ describe('GoalService recovery after a failed verification', () => {
     const gated = await service.tick(graph.goal.id);
 
     expect(runSpy).not.toHaveBeenCalled();
-    expect(gated).toMatchObject({ outcome: 'waiting_human', taskId });
+    expect(gated).toMatchObject({ outcome: 'no_progress', taskId });
     const task = await taskModel.findById(taskId);
-    expect(await decisionReasons(service, graph.goal.id)).toEqual([
+    expect(gated.message).toBe(
       `Task ${task!.identifier} failed verification the same way 2 times in a row`,
-    ]);
+    );
+    expect(await service.graph(graph.goal.id)).toMatchObject({
+      decisions: [],
+      goal: { status: 'paused' },
+    });
+    await service.tick(graph.goal.id);
+    expect(runSpy).not.toHaveBeenCalled();
   });
 
   it('keeps retrying while each attempt fails on something else', async () => {
@@ -120,11 +121,10 @@ describe('GoalService recovery after a failed verification', () => {
       }),
     );
 
-    await service.tick(graph.goal.id);
-
-    expect(await decisionReasons(service, graph.goal.id)).toEqual([
+    const result = await service.tick(graph.goal.id);
+    expect(result.message).toBe(
       'Automatic recovery could not start the next attempt: Task already has a running topic (tpc_live). Cancel it first or use --continue',
-    ]);
+    );
   });
 
   it('keeps an internal spawn error out of the gate', async () => {
@@ -133,10 +133,7 @@ describe('GoalService recovery after a failed verification', () => {
     await taskModel.updateStatus(taskId, 'paused', { error: VERIFICATION_FAILED_ERROR });
     runSpy.mockRejectedValue(new Error('duplicate key value violates unique constraint "x"'));
 
-    await service.tick(graph.goal.id);
-
-    expect(await decisionReasons(service, graph.goal.id)).toEqual([
-      'Automatic recovery could not start the next attempt',
-    ]);
+    const result = await service.tick(graph.goal.id);
+    expect(result.message).toBe('Automatic recovery could not start the next attempt');
   });
 });

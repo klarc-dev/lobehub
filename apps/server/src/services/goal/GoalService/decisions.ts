@@ -96,6 +96,8 @@ const decisionGuidance = (
 };
 
 interface FailureGateOptions {
+  /** Report the blocker without asking the owner to decide how to retry. */
+  autonomous?: boolean;
   /** The main Agent's own question for this gate, asked as written with its diagnosis. */
   ask?: GoalManagerAsk & { diagnosis: string };
   /**
@@ -394,27 +396,38 @@ export const gateOrTakeOver = async (
     { reason, taskId },
   );
   if (takeover) return takeover;
-  // When the main Agent already looked at THIS problem, the gate carries what it
-  // said: the person answering should see the Agent's reasoning, not just the
-  // coordinator's own reason for stopping.
   const answered = answeredProblem(graph.goal.config?.managerState);
   const own = answered?.key === problemKey({ reason, taskId }) ? answered : undefined;
-  // An Agent that asked a real question gets it asked as written, with its
-  // own answers as the buttons; its diagnosis is what the gate stands on.
-  if (own?.ask)
-    return ctx.openFailureDecision(graph, nodeId, taskId, reason, effects, {
-      ...gate,
-      ask: { ...own.ask, diagnosis: own.reason },
-    });
   const diagnosis = own ? own.reason.slice(0, 600) : undefined;
-  return ctx.openFailureDecision(
-    graph,
-    nodeId,
-    taskId,
-    diagnosis ? `${reason} — main Agent: ${diagnosis}` : reason,
-    effects,
-    gate,
-  );
+  const blocker = diagnosis ? `${reason}. Agent diagnosis: ${diagnosis}` : reason;
+  if (!gate.autonomous) {
+    if (own?.ask) {
+      return ctx.openFailureDecision(graph, nodeId, taskId, reason, effects, {
+        ...gate,
+        ask: { ...own.ask, diagnosis: own.reason },
+      });
+    }
+    return ctx.openFailureDecision(graph, nodeId, taskId, blocker, effects, gate);
+  }
+  return ctx.db.transaction(async (tx) => {
+    const goal = await new GoalRepository(tx, ctx.userId, ctx.workspaceId).lockById(graph.goal.id);
+    const task = await new TaskModel(tx, ctx.userId, ctx.workspaceId).findById(taskId);
+    if (!goal || !task || !['planning', 'review', 'running'].includes(goal.status)) {
+      return { goalId: graph.goal.id, message: 'Goal is no longer active', outcome: 'no_progress' };
+    }
+    if (['running', 'backlog', 'completed'].includes(task.status)) {
+      return {
+        goalId: goal.id,
+        message: 'Task state changed while recovery was being evaluated',
+        outcome: 'waiting_external',
+        taskId,
+      };
+    }
+    const service = ctx.inTransaction(tx);
+    await service.coordinatorGraph.updateNodeStatus(goal.id, nodeId, 'waiting', blocker);
+    await service.transitionStatus(goal, 'paused', blocker);
+    return { goalId: goal.id, message: blocker, nodeId, outcome: 'no_progress', taskId };
+  });
 };
 
 export const openFailureDecision = async (
