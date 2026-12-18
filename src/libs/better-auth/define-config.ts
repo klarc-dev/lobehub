@@ -314,7 +314,12 @@ export function defineConfig(customOptions: CustomBetterAuthOptions) {
       deferredSessionRefresh(),
       emailWhitelist(),
       expo(),
-      admin(),
+      admin({
+        adminUserIds: (process.env.AUTH_ADMIN_USER_IDS ?? '')
+          .split(',')
+          .map((id) => id.trim())
+          .filter(Boolean),
+      }),
       // Email OTP plugin for mobile verification
       emailOTP({
         expiresIn: OTP_EXPIRES_IN,
